@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
+import { validateProductionSecurityConfig } from '../utils/crypto.js';
 
 // Load .env from root or backend
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -28,6 +29,13 @@ if (!parsed.success) {
   parsed.error.issues.forEach((issue) => {
     console.error(`   - ${issue.path.join('.')}: ${issue.message}`);
   });
+  process.exit(1);
+}
+
+const prodIssues = validateProductionSecurityConfig(parsed.data);
+if (prodIssues.length > 0) {
+  console.error('❌ [FATAL] Configuration de sécurité invalide pour la production :');
+  prodIssues.forEach((msg) => console.error(`   - ${msg}`));
   process.exit(1);
 }
 

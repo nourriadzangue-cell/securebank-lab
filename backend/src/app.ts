@@ -1,15 +1,27 @@
+import crypto from 'node:crypto';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/environment.js';
 import { errorHandler } from './middlewares/errorHandler.js';
+import { globalApiLimiter } from './middlewares/rateLimiter.js';
+import { enforceJsonContentType } from './middlewares/contentType.js';
+import { csrfOriginProtection } from './middlewares/csrf.js';
 import { NotFoundError } from './utils/errors.js';
 import { logger } from './utils/logger.js';
 
 export function createApp(): Express {
   const app = express();
+  app.disable('x-powered-by');
+
+  // 0. Identifiant unique de requête pour la traçabilité
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = crypto.randomUUID();
+    req.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+  });
 
   // 1. En-têtes HTTP de sécurité stricts (OWASP)
   app.use(
@@ -51,25 +63,14 @@ export function createApp(): Express {
   );
 
   // 3. Limitation du débit globale (DDoS & Brute Force protection)
-  const limiter = rateLimit({
-    windowMs: env.RATE_LIMIT_WINDOW_MS,
-    max: env.RATE_LIMIT_MAX_REQUESTS,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: {
-        message: 'Trop de requêtes, veuillez réessayer ultérieurement',
-        statusCode: 429,
-      },
-    },
-  });
-  app.use('/api/', limiter);
+  app.use('/api/', globalApiLimiter);
 
-  // 4. Parsers sécurisés (taille maximale de corps limitée pour contrer les dénis de service)
+  // 4. Contrôle strict du type de contenu, parsers sécurisés et protection CSRF
+  app.use(enforceJsonContentType);
   app.use(express.json({ limit: '10kb' }));
   app.use(express.urlencoded({ extended: true, limit: '10kb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
+  app.use(csrfOriginProtection);
 
   // 5. Journalisation des requêtes API
   app.use((req: Request, _res: Response, next: NextFunction) => {

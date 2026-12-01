@@ -3,17 +3,27 @@ type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 const SENSITIVE_KEYS = new Set([
   'password',
   'passwordhash',
+  'newpassword',
+  'currentpassword',
+  'confirmpassword',
   'token',
   'tokenhash',
   'sessionhash',
+  'sessionid',
   'secret',
+  'session_secret',
+  'cookie_secret',
+  'database_url',
   'authorization',
   'cookie',
   'set-cookie',
+  'x-csrf-token',
+  'csrftoken',
+  'privatekey',
   'apikey',
 ]);
 
-function sanitizeData(data: any): any {
+export function sanitizeData(data: any): any {
   if (data === null || data === undefined) return data;
   if (typeof data !== 'object') return data;
 
