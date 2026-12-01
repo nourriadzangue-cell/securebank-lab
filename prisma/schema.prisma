@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------
+// ENUMS
+// ----------------------------------------------------
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum AccountType {
+  CHECKING
+  SAVINGS
+  BUSINESS
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REJECTED
+  FAILED
+}
+
+enum LedgerEntryType {
+  DEBIT
+  CREDIT
+}
+
+enum SeverityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// ----------------------------------------------------
+// AUTH & USERS
+// ----------------------------------------------------
+
+model User {
+  id              String      @id @default(uuid())
+  firstName       String
+  lastName        String
+  email           String      @unique
+  phone           String?
+  passwordHash    String
+  status          UserStatus  @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  roles           UserRole[]
+  accounts        Account[]
+  initiatedTrans  Transaction[]    @relation("InitiatedTransactions")
+  beneficiaries   Beneficiary[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]       @relation("ActorAuditLogs")
+  securityEvents  SecurityEvent[]
+  sessions        Session[]
+  passwordResets  PasswordReset[]
+
+  @@index([email])
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  createdAt   DateTime   @default(now())
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId    String
+  roleId    String
+  assignedAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ----------------------------------------------------
+// SESSIONS & SECURITY TOKENS
+// ----------------------------------------------------
+
+model Session {
+  id          String    @id @default(uuid())
+  userId      String
+  sessionHash String    @unique
+  ipAddress   String?
+  userAgent   String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionHash])
+  @@map("sessions")
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+model LoginAttempt {
+  id             String   @id @default(uuid())
+  identifierHash String
+  ipAddress      String?
+  successful     Boolean
+  failureReason  String?
+  createdAt      DateTime @default(now())
+
+  @@index([identifierHash, createdAt])
+  @@map("login_attempts")
+}
+
+// ----------------------------------------------------
+// BANKING: ACCOUNTS & LEDGER
+// ----------------------------------------------------
+
+model Account {
+  id               String        @id @default(uuid())
+  accountNumber    String        @unique
+  ownerId          String
+  accountType      AccountType   @default(CHECKING)
+  currency         String        @default("EUR")
+  // Amounts stored in minor currency units (cents): 100000 = 1000.00
+  balance          BigInt        @default(0)
+  availableBalance BigInt        @default(0)
+  status           AccountStatus @default(ACTIVE)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  owner            User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  outgoingTrans    Transaction[] @relation("SourceAccount")
+  incomingTrans    Transaction[] @relation("DestinationAccount")
+  ledgerEntries    LedgerEntry[]
+  beneficiaries    Beneficiary[] @relation("BeneficiaryAccount")
+
+  @@index([ownerId])
+  @@index([accountNumber])
+  @@map("accounts")
+}
+
+model Transaction {
+  id                   String            @id @default(uuid())
+  reference            String            @unique
+  sourceAccountId      String
+  destinationAccountId String
+  initiatedBy          String
+  // Amount in minor currency units (cents)
+  amount               BigInt
+  currency             String            @default("EUR")
+  status               TransactionStatus @default(PENDING)
+  description          String?
+  idempotencyKey       String?           @unique
+  failureReason        String?
+  createdAt            DateTime          @default(now())
+  completedAt          DateTime?
+
+  sourceAccount        Account           @relation("SourceAccount", fields: [sourceAccountId], references: [id], onDelete: Restrict)
+  destinationAccount   Account           @relation("DestinationAccount", fields: [destinationAccountId], references: [id], onDelete: Restrict)
+  initiator            User              @relation("InitiatedTransactions", fields: [initiatedBy], references: [id], onDelete: Restrict)
+  ledgerEntries        LedgerEntry[]
+
+  @@index([sourceAccountId])
+  @@index([destinationAccountId])
+  @@index([initiatedBy])
+  @@index([reference])
+  @@index([idempotencyKey])
+  @@map("transactions")
+}
+
+model LedgerEntry {
+  id            String          @id @default(uuid())
+  transactionId String
+  accountId     String
+  entryType     LedgerEntryType
+  amount        BigInt
+  currency      String          @default("EUR")
+  createdAt     DateTime        @default(now())
+
+  transaction   Transaction     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account       Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([accountId])
+  @@map("ledger_entries")
+}
+
+model Beneficiary {
+  id        String   @id @default(uuid())
+  ownerId   String
+  accountId String
+  alias     String
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  account   Account  @relation("BeneficiaryAccount", fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, accountId])
+  @@index([ownerId])
+  @@map("beneficiaries")
+}
+
+// ----------------------------------------------------
+// SURVEILLANCE, NOTIFICATIONS & AUDIT
+// ----------------------------------------------------
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorId      String?
+  action       String
+  resourceType String
+  resourceId   String?
+  result       String
+  metadata     Json?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  actor        User?    @relation("ActorAuditLogs", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([resourceType])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SecurityEvent {
+  id          String        @id @default(uuid())
+  userId      String?
+  eventType   String
+  severity    SeverityLevel @default(LOW)
+  description String
+  ipAddress   String?
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([severity])
+  @@index([createdAt])
+  @@map("security_events")
+}

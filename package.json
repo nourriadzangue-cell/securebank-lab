@@ -1,0 +1,33 @@
+{
+  "name": "securebank-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SecureBank Lab - Plateforme bancaire web fictive sécurisée (TechBros)",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm.cmd run dev --workspace=backend",
+    "dev:all": "concurrently \"npm.cmd run dev --workspace=backend\" \"npm.cmd run dev --workspace=frontend\"",
+    "dev:backend": "npm.cmd run dev --workspace=backend",
+    "dev:frontend": "npm.cmd run dev --workspace=frontend",
+    "build": "npm.cmd run build --workspace=backend",
+    "build:backend": "npm.cmd run build --workspace=backend",
+    "build:frontend": "npm.cmd run build --workspace=frontend",
+    "prisma:generate": "npx.cmd prisma generate",
+    "prisma:migrate": "npx.cmd prisma migrate dev",
+    "prisma:studio": "npx.cmd prisma studio",
+    "prisma:seed": "npx.cmd tsx prisma/seed.ts",
+    "test": "npm.cmd run test --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prisma": "^6.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3"
+  }
+}
