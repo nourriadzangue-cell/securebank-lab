@@ -51,6 +51,33 @@ model User {
   beneficiaries    Beneficiary[]
   notifications    Notification[]
   auditLogs        AuditLog[]
+  personFolders    PersonFolder[]
+}
+
+model PersonFolder {
+  id        String           @id @default(cuid())
+  ownerId   String
+  owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  email     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  documents FolderDocument[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model FolderDocument {
+  id          String       @id @default(cuid())
+  folderId    String
+  folder      PersonFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  fileName    String
+  contentType String
+  size        Int
+  data        Bytes
+  uploadedAt  DateTime     @default(now())
+
+  @@index([folderId, uploadedAt])
 }
 
 model Account {

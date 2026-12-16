@@ -48,6 +48,7 @@ app.use(session({ name: 'sb.sid', store: new PgStore({ pool, createTableIfMissin
 const apiLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false, store: new PgRateLimitStore(prisma, 'api') });
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-8', legacyHeaders: false, store: new PgRateLimitStore(prisma, 'auth') });
 const transferLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, store: new PgRateLimitStore(prisma, 'transfers') });
+const folderUploadLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false, store: new PgRateLimitStore(prisma, 'folder_uploads') });
 app.use('/api', apiLimit);
 type SafeUser = { id: string; firstName: string; lastName: string; email: string; role: string };
 declare module 'express-session' { interface SessionData { userId?: string; csrfToken?: string } }
@@ -89,6 +90,42 @@ app.get('/api/dashboard', auth, asyncRoute(async (req,res) => {
  const accounts=await prisma.account.findMany({where:{ownerId:user.id},select:{id:true,accountNumber:true,accountType:true,currency:true,balance:true,status:true}});
  const ids=accounts.map(a=>a.id); const tx=await prisma.transaction.findMany({where:{OR:[{sourceAccountId:{in:ids}},{destinationAccountId:{in:ids}}],status:'COMPLETED'},include:{sourceAccount:{include:{owner:true}},destinationAccount:{include:{owner:true}}},orderBy:{createdAt:'desc'},take:10});
  res.json({user,accounts:accounts.map(a=>({...a,accountNumber:a.accountNumber,balance:units(a.balance),maskedNumber:`•••• ${a.accountNumber.slice(-4)}`})),transactions:tx.map(t=>({id:t.id,reference:t.reference,amount:units(t.amount),currency:t.currency,description:t.description,createdAt:t.createdAt.toISOString(),type:ids.includes(t.sourceAccountId)?'SENT':'RECEIVED',counterparty:ids.includes(t.sourceAccountId)?`${t.destinationAccount.owner.firstName} ${t.destinationAccount.owner.lastName}`:`${t.sourceAccount.owner.firstName} ${t.sourceAccount.owner.lastName}`}))});
+}));
+const folderInput = z.object({ name: cleanText(2, 80), email: z.union([z.email().max(254), z.literal('')]).optional() });
+const safeDocumentName = (input: string) => {
+ const name = input.normalize('NFKC').replace(/[\\/\r\n\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
+ return name && /\.(pdf|png|jpe?g)$/i.test(name) ? name : null;
+};
+app.get('/api/folders', auth, asyncRoute(async (req,res) => {
+ const user=(req as any).user as SafeUser;
+ const folders=await prisma.personFolder.findMany({where:{ownerId:user.id},orderBy:{updatedAt:'desc'},select:{id:true,name:true,email:true,createdAt:true,documents:{orderBy:{uploadedAt:'desc'},select:{id:true,fileName:true,contentType:true,size:true,uploadedAt:true}}}});
+ res.json({folders});
+}));
+app.post('/api/folders', auth, asyncRoute(async (req,res) => {
+ const user=(req as any).user as SafeUser; const input=folderInput.parse(req.body);
+ const count=await prisma.personFolder.count({where:{ownerId:user.id}}); if(count>=100)return res.status(409).json({error:'La limite de dossiers de démonstration est atteinte.'});
+ const folder=await prisma.personFolder.create({data:{ownerId:user.id,name:input.name,email:input.email||null},select:{id:true,name:true,email:true,createdAt:true}});
+ res.status(201).json({folder});
+}));
+app.post('/api/folders/:folderId/documents', folderUploadLimit, auth, express.raw({type:'application/octet-stream',limit:'1mb'}), asyncRoute(async (req,res) => {
+ const user=(req as any).user as SafeUser; const folderParam=req.params.folderId; const folderId=z.string().min(1).max(40).parse(Array.isArray(folderParam)?folderParam[0]:folderParam);
+ const folder=await prisma.personFolder.findFirst({where:{id:folderId,ownerId:user.id},select:{id:true}}); if(!folder)return res.status(404).json({error:'Dossier introuvable.'});
+ const body=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0); if(body.length<8)return res.status(400).json({error:'Fichier vide ou invalide.'});
+ const contentType=req.get('X-File-Type')||''; let suppliedName=req.get('X-File-Name')||''; try{suppliedName=decodeURIComponent(suppliedName)}catch{return res.status(400).json({error:'Nom de fichier invalide.'})} const fileName=safeDocumentName(suppliedName);
+ const validPdf=contentType==='application/pdf'&&body.subarray(0,5).toString()==='%PDF-';
+ const validPng=contentType==='image/png'&&body.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ const validJpeg=contentType==='image/jpeg'&&body[0]===255&&body[1]===216&&body[2]===255;
+ if(!fileName||!(validPdf||validPng||validJpeg))return res.status(400).json({error:'Seuls les PDF, PNG et JPEG valides sont acceptés.'});
+ const [count,total]=await Promise.all([prisma.folderDocument.count({where:{folder:{ownerId:user.id}}}),prisma.folderDocument.aggregate({where:{folder:{ownerId:user.id}},_sum:{size:true}})]);
+ if(count>=20)return res.status(409).json({error:'Ce dossier a atteint sa limite de fichiers.'});
+ if((total._sum.size||0)+body.length>25*1024*1024)return res.status(413).json({error:'Le quota de stockage de démonstration de votre compte est atteint.'});
+ const document=await prisma.folderDocument.create({data:{folderId,fileName,contentType,size:body.length,data:new Uint8Array(body)},select:{id:true,fileName:true,contentType:true,size:true,uploadedAt:true}});
+ res.status(201).json({document});
+}));
+app.get('/api/folders/:folderId/documents/:documentId', auth, asyncRoute(async (req,res) => {
+ const user=(req as any).user as SafeUser; const folderId=Array.isArray(req.params.folderId)?req.params.folderId[0]:req.params.folderId; const documentId=Array.isArray(req.params.documentId)?req.params.documentId[0]:req.params.documentId;
+ const document=await prisma.folderDocument.findFirst({where:{id:documentId,folderId,folder:{ownerId:user.id}}}); if(!document)return res.status(404).json({error:'Fichier introuvable.'});
+ res.setHeader('Content-Type',document.contentType); res.setHeader('Content-Length',String(document.size)); res.setHeader('Content-Disposition',`attachment; filename="${document.fileName.replace(/[^\w. -]/g,'_')}"`); res.setHeader('X-Content-Type-Options','nosniff'); res.setHeader('Cache-Control','private, no-store'); res.end(document.data);
 }));
 app.post('/api/transfers', transferLimit, auth, asyncRoute(async(req,res)=>{
  const user=(req as any).user as SafeUser; const body=z.object({sourceAccountId:cleanText(1,80),destinationAccountNumber:cleanText(4,40).transform((accountNumber)=>accountNumber.toUpperCase()),amount:z.number().int().positive().max(1000000000),description:cleanText(0,140).optional()}).parse(req.body);
