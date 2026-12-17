@@ -12,4 +12,10 @@
 
 ## Limites connues
 
-Pas de MFA, de récupération de mot de passe, de gestion/révocation visible des sessions utilisateur, de système de permissions granulaires, de verrouillage progressif par compte, d’alertes ni de rotation de clés. Les journaux et limites opérationnelles sont encore minimaux. La connexion doit être HTTPS en déploiement. Le journal comptable requiert des garanties supplémentaires au niveau PostgreSQL (équilibre vérifié, immutabilité par triggers ou permissions DB) avant tout usage sérieux. Aucun audit externe/certification n’a été effectué.
+MFA TOTP et révocation globale implémentés; les alertes de pics sont visibles et émises dans les logs. Pas de récupération de compte, de catalogue détaillé de sessions, de permissions granulaires, de verrouillage progressif par compte ni de rotation automatique des clés. Les journaux et limites opérationnelles sont encore minimaux. La connexion doit être HTTPS en déploiement. Le journal des virements confirmés est immuable et ses paires débit/crédit sont contrôlées au commit par PostgreSQL. Les soldes sont rapprochés au commit à partir d’un solde d’ouverture. L’historique pré-migration et le rôle runtime non propriétaire doivent être vérifiés séparément. Aucun audit externe/certification n’a été effectué.
+
+## Vérifications avant ouverture
+- OWASP : vérifier les autorisations côté serveur, les sessions, les en-têtes navigateur et les requêtes paramétrées; une liste de contrôle n’est pas une certification.
+- Garder les règles métier et secrets côté serveur. L’API utilise Prisma et du SQL paramétré. Ne pas interpoler de texte utilisateur dans les requêtes.
+- Le navigateur garde la référence d’une opération non confirmée dans le même onglet, y compris après rechargement. Ne pas retenter l’opération depuis un autre onglet tant que son état n’est pas connu.
+- Pas de données réelles pour le lab. Avant toute ouverture, configurer les clés MFA privilégiées, le canal d’alerte et les permissions de base; ne pas traiter ce lab comme une banque.

@@ -8,6 +8,7 @@ let lastCleanupAt = 0;
 
 export class PgRateLimitStore implements Store {
   localKeys = false;
+  get prefix() { return this.namespace + ':'; }
   private windowMs = 15 * 60 * 1000;
 
   constructor(private readonly prisma: PrismaClient, private readonly namespace: string) {}

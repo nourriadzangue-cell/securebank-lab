@@ -15,7 +15,7 @@ Prérequis : Node.js 22+, npm et PostgreSQL 14+ (ou Docker Compose pour lancer l
 
 Avec le Compose local, utilisez `DATABASE_URL=postgresql://securebank:securebank-local-only@localhost:5432/securebank_lab?schema=public`. L’interface est disponible sur `http://localhost:5173`, l’API sur `http://localhost:4000`. L’adresse `/api/health` indique l’état de la connexion PostgreSQL.
 
-Comptes de démonstration locaux créés par défaut par le seed : `amina@securebank.demo` / `DemoSecure!2026-A` et `david@securebank.demo` / `DemoSecure!2026-B`. Définir les variables `DEMO_CUSTOMER_ONE_PASSWORD` et `DEMO_CUSTOMER_TWO_PASSWORD` avant le seed pour les remplacer. Ces comptes et mots de passe sont réservés à un environnement local jetable.
+Le seed local ignore les comptes dont le mot de passe n’est pas configuré. Utilisez `DEMO_CUSTOMER_ONE_PASSWORD`, `DEMO_CUSTOMER_TWO_PASSWORD` et `DEMO_ADMIN_PASSWORD` selon les comptes nécessaires. Ne réutilisez jamais de vrais mots de passe.
 
 ## Fonctionnalités de cette version
 

@@ -1,6 +1,7 @@
 declare module 'pg' {
   export class Pool {
-    constructor(options?: { connectionString?: string });
+    constructor(options?: { connectionString?: string; ssl?: {rejectUnauthorized: boolean} });
+    query(sql: string): Promise<unknown>;
     end(): Promise<void>;
   }
 }

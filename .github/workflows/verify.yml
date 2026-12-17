@@ -1,0 +1,40 @@
+name: Verify SecureBank
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: securebank
+          POSTGRES_PASSWORD: disposable-ci-password
+          POSTGRES_DB: securebank_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U securebank -d securebank_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://securebank:disposable-ci-password@127.0.0.1:5432/securebank_test
+      SECUREBANK_TEST_DATABASE_URL: postgresql://securebank:disposable-ci-password@127.0.0.1:5432/securebank_test
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run vercel-build
+      - run: npm run db:migrate:release
+      - run: npm test
