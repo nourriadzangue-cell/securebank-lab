@@ -10,6 +10,7 @@ import { enforceJsonContentType } from './middlewares/contentType.js';
 import { csrfOriginProtection } from './middlewares/csrf.js';
 import { NotFoundError } from './utils/errors.js';
 import { logger } from './utils/logger.js';
+import { contactRouter } from './modules/public/contact.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -81,7 +82,7 @@ export function createApp(): Express {
     next();
   });
 
-  // 6. Endpoint de santé / diagnostic technique
+  // 6. Endpoint de santé / diagnostic technique et routes publiques
   app.get('/api/health', (_req: Request, res: Response) => {
     res.status(200).json({
       status: 'UP',
@@ -90,6 +91,7 @@ export function createApp(): Express {
       timestamp: new Date().toISOString(),
     });
   });
+  app.use('/api/contact', contactRouter);
 
   // 7. Gestion des routes inexistantes (404)
   app.use((req: Request, _res: Response, next: NextFunction) => {
