@@ -2,32 +2,54 @@
   "name": "securebank-lab",
   "version": "1.0.0",
   "private": true,
-  "description": "SecureBank Lab - Plateforme bancaire web fictive sécurisée (TechBros)",
-  "workspaces": [
-    "backend",
-    "frontend"
-  ],
+  "type": "module",
   "scripts": {
-    "dev": "npm.cmd run dev --workspace=backend",
-    "dev:all": "concurrently \"npm.cmd run dev --workspace=backend\" \"npm.cmd run dev --workspace=frontend\"",
-    "dev:backend": "npm.cmd run dev --workspace=backend",
-    "dev:frontend": "npm.cmd run dev --workspace=frontend",
-    "build": "npm.cmd run build --workspace=backend",
-    "build:backend": "npm.cmd run build --workspace=backend",
-    "build:frontend": "npm.cmd run build --workspace=frontend",
-    "prisma:generate": "npx.cmd prisma generate",
-    "prisma:migrate": "npx.cmd prisma migrate dev",
-    "prisma:studio": "npx.cmd prisma studio",
-    "prisma:seed": "npx.cmd tsx prisma/seed.ts",
-    "test": "npm.cmd run test --workspace=backend"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2",
-    "prisma": "^6.4.0",
-    "tsx": "^4.19.3",
-    "typescript": "^5.7.3"
+    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "tsx watch backend/src/server.ts",
+    "dev:web": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx backend/src/server.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run",
+    "vercel-build": "npm run db:generate && prisma migrate deploy && npm run build"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3"
+    "@prisma/client": "^6.19.3",
+    "argon2": "^0.45.3",
+    "connect-pg-simple": "^10.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.0",
+    "express-session": "^1.19.0",
+    "helmet": "^9.0.0",
+    "pg": "^8.23.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.0",
+    "@types/express-session": "^1.18.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "concurrently": "^10.0.0",
+    "prisma": "^6.19.3",
+    "tsx": "^4.0.0",
+    "typescript": "^7.0.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "tar": "^8.1.8",
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.1",
+      "effect": "^3.22.1"
+    }
   }
 }

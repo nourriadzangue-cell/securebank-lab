@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: securebank
+      POSTGRES_PASSWORD: securebank-local-only
+      POSTGRES_DB: securebank_lab
+    ports:
+      - "5432:5432"
+    volumes:
+      - securebank-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U securebank -d securebank_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  securebank-postgres:

@@ -1,0 +1,13 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/(auth)/login/page": "app/(auth)/login/page.js",
+  "/(auth)/register/page": "app/(auth)/register/page.js",
+  "/(public)/about/page": "app/(public)/about/page.js",
+  "/(public)/security/page": "app/(public)/security/page.js",
+  "/(public)/privacy/page": "app/(public)/privacy/page.js",
+  "/(public)/page": "app/(public)/page.js",
+  "/(public)/support/page": "app/(public)/support/page.js",
+  "/(public)/contact/page": "app/(public)/contact/page.js",
+  "/(public)/services/page": "app/(public)/services/page.js",
+  "/(public)/terms/page": "app/(public)/terms/page.js"
+}
