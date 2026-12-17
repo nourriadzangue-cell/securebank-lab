@@ -1,2 +1,1 @@
-import app from '../../../../../backend/src/server.js';
-export default app;
+export { default } from '../../../../backend/src/vercel-handler.js';

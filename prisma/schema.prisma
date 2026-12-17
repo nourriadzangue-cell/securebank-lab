@@ -41,6 +41,8 @@ model User {
   firstName        String
   lastName         String
   email            String         @unique
+  sessionVersion   Int            @default(0)
+  lastMfaStep      Int            @default(-1)
   passwordHash     String
   status           UserStatus     @default(ACTIVE)
   role             RoleName       @default(CUSTOMER)
@@ -93,8 +95,15 @@ model Account {
   outgoing      Transaction[] @relation("Source")
   incoming      Transaction[] @relation("Destination")
   entries       LedgerEntry[]
+  openingBalance AccountOpeningBalance?
 
   @@index([ownerId])
+}
+
+model AccountOpeningBalance {
+  accountId String @id
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  amount Decimal @db.Decimal
 }
 
 model Transaction {
@@ -132,6 +141,7 @@ model LedgerEntry {
   currency      String
   createdAt     DateTime    @default(now())
 
+  @@unique([transactionId, entryType])
   @@index([accountId, createdAt])
 }
 
@@ -186,6 +196,8 @@ model SecurityEvent {
   severity    String
   description String
   createdAt   DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model LoginAttempt {
@@ -195,6 +207,7 @@ model LoginAttempt {
   createdAt      DateTime @default(now())
 
   @@index([identifierHash, createdAt])
+  @@index([successful, createdAt])
 }
 
 model RateLimitCounter {
